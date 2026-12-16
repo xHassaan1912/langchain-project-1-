@@ -100,26 +100,39 @@ class StudyPlan(BaseModel):
     tip: str = Field(description="One motivating tip")
 
 
-chat_agent = create_agent(
-    model=MODEL_NAME,
-    tools=TOOLS,
-    system_prompt=SYSTEM_PROMPT,
-    checkpointer=InMemorySaver(),
-    middleware=[
-        SummarizationMiddleware(
-            model=SUMMARY_MODEL,
-            trigger=("messages", 10),
-            keep=("messages", 4),
-        )
-    ],
-)
+_chat_agent = None
+_planner_agent = None
 
-planner_agent = create_agent(
-    model=MODEL_NAME,
-    tools=[study_hours],
-    system_prompt=PLANNER_PROMPT,
-    response_format=ToolStrategy(StudyPlan),
-)
+
+def get_chat_agent():
+    global _chat_agent
+    if _chat_agent is None:
+        _chat_agent = create_agent(
+            model=os.getenv("MODEL_NAME", MODEL_NAME),
+            tools=TOOLS,
+            system_prompt=SYSTEM_PROMPT,
+            checkpointer=InMemorySaver(),
+            middleware=[
+                SummarizationMiddleware(
+                    model=os.getenv("SUMMARY_MODEL", SUMMARY_MODEL),
+                    trigger=("messages", 10),
+                    keep=("messages", 4),
+                )
+            ],
+        )
+    return _chat_agent
+
+
+def get_planner_agent():
+    global _planner_agent
+    if _planner_agent is None:
+        _planner_agent = create_agent(
+            model=os.getenv("MODEL_NAME", MODEL_NAME),
+            tools=[study_hours],
+            system_prompt=PLANNER_PROMPT,
+            response_format=ToolStrategy(StudyPlan),
+        )
+    return _planner_agent
 
 
 def stream_reply(text: str, thread_id: str = "student-1"):
@@ -129,7 +142,7 @@ def stream_reply(text: str, thread_id: str = "student-1"):
         return
 
     config = {"configurable": {"thread_id": thread_id}}
-    for chunk, metadata in chat_agent.stream(
+    for chunk, metadata in get_chat_agent().stream(
         {"messages": [{"role": "user", "content": text}]},
         config,
         stream_mode="messages",
@@ -155,7 +168,7 @@ def make_study_plan(text: str) -> StudyPlan:
     if flag_msg:
         raise ValueError(flag_msg)
 
-    result = planner_agent.invoke({"messages": [{"role": "user", "content": text}]})
+    result = get_planner_agent().invoke({"messages": [{"role": "user", "content": text}]})
     return result["structured_response"]
 
 

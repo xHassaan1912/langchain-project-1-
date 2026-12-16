@@ -6,9 +6,18 @@ Run with:
 """
 
 import html
+import os
 import uuid
 
 import streamlit as st
+
+# Sync Streamlit Cloud secrets (if configured) into environment variables before importing agent
+try:
+    for _secret_key in ("GROQ_API_KEY", "MODEL_NAME", "SUMMARY_MODEL"):
+        if _secret_key in st.secrets and not os.getenv(_secret_key):
+            os.environ[_secret_key] = str(st.secrets[_secret_key])
+except Exception:
+    pass
 
 from agent import MODEL_NAME, make_study_plan, stream_reply
 
@@ -21,6 +30,14 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+if not os.getenv("GROQ_API_KEY"):
+    st.error(
+        "**Missing `GROQ_API_KEY`.** "
+        "On Streamlit Cloud, open **Manage app → Settings → Secrets** and add:\n\n"
+        '```toml\nGROQ_API_KEY = "gsk_your_key_here"\n```'
+    )
+    st.stop()
 
 defaults = {
     "theme": "dark",
