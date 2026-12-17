@@ -1,7 +1,78 @@
+# Dual light/dark theme for Student Helper Agent (Indigo + Slate)
+# Enables Streamlit's built-in Light / Dark / System appearance toggle in Settings
+
 [theme]
-base = "dark"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "0.5rem"
+buttonRadius = "0.5rem"
+paddingTop = "1.5rem"
+paddingBottom = "2rem"
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+codeFontSize = "0.875rem"
+baseFontSize = 15
+baseFontWeight = 400
+headingFontSizes = ["32px", "26px", "20px", "16px", "14px", "12px"]
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+linkUnderline = false
+
+[theme.light]
+primaryColor = "#4F46E5"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F8FAFC"
+codeBackgroundColor = "#F1F5F9"
+textColor = "#0F172A"
+linkColor = "#4338CA"
+borderColor = "#E2E8F0"
+codeTextColor = "#1E293B"
+grayColor = "#64748B"
+blueColor = "#2563EB"
+greenColor = "#059669"
+redColor = "#DC2626"
+yellowColor = "#CA8A04"
+orangeColor = "#EA580C"
+violetColor = "#7C3AED"
+dataframeBorderColor = "#E2E8F0"
+dataframeHeaderBackgroundColor = "#F1F5F9"
+dataframeHeaderTextColor = "#0F172A"
+
+[theme.dark]
 primaryColor = "#6366F1"
-backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#161B22"
+backgroundColor = "#0B0F17"
+secondaryBackgroundColor = "#151B2B"
+codeBackgroundColor = "#1E293B"
 textColor = "#F3F4F6"
-font = "sans serif"
+linkColor = "#818CF8"
+borderColor = "#263147"
+codeTextColor = "#E2E8F0"
+grayColor = "#94A3B8"
+blueColor = "#60A5FA"
+greenColor = "#34D399"
+redColor = "#F87171"
+yellowColor = "#FACC15"
+orangeColor = "#FB923C"
+violetColor = "#A78BFA"
+dataframeBorderColor = "#263147"
+dataframeHeaderBackgroundColor = "#151B2B"
+dataframeHeaderTextColor = "#F3F4F6"
+
+[theme.light.sidebar]
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#F1F5F9"
+codeBackgroundColor = "#E2E8F0"
+textColor = "#0F172A"
+borderColor = "#E2E8F0"
+primaryColor = "#4F46E5"
+linkColor = "#4338CA"
+codeTextColor = "#1E293B"
+
+[theme.dark.sidebar]
+backgroundColor = "#111622"
+secondaryBackgroundColor = "#1A2234"
+codeBackgroundColor = "#1E293B"
+textColor = "#F3F4F6"
+borderColor = "#263147"
+primaryColor = "#6366F1"
+linkColor = "#818CF8"
+codeTextColor = "#E2E8F0"

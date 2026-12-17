@@ -1,8 +1,21 @@
+"""
+Student Helper Agent
+--------------------
+A beginner-friendly LangChain v1 app with:
+- 4 @tool functions (course_schedule, define_term, study_hours, quiz_question)
+- Input guardrails
+- Conversation memory (InMemorySaver) + SummarizationMiddleware
+- Live streaming answers + structured StudyPlan output
+- Debug printout of result["messages"] in CLI to see which tool the agent called
+"""
+
+# ===========================================================================
+# 1. IMPORTS & ENVIRONMENT SETUP
+# ===========================================================================
+import os
+import re
 
 from dotenv import load_dotenv
-import re
-import os
-
 from langchain.agents import create_agent
 from langchain.agents.middleware import SummarizationMiddleware
 from langchain.agents.structured_output import ToolStrategy
@@ -11,11 +24,16 @@ from langchain_core.messages import AIMessageChunk
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, Field
 
+# Load GROQ_API_KEY (and optional MODEL_NAME / SUMMARY_MODEL) from .env
 load_dotenv()
 
 MODEL_NAME = os.getenv("MODEL_NAME", "groq:openai/gpt-oss-120b")
 SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "groq:openai/gpt-oss-20b")
 
+
+# ===========================================================================
+# 2. SYSTEM PROMPTS & SAMPLE DATA
+# ===========================================================================
 SYSTEM_PROMPT = """You are a friendly Agentic AI teacher.
 Use your tools for class timings, definitions, study hours, and quiz questions.
 Keep answers short and simple for beginners.
@@ -39,6 +57,10 @@ QUIZZES = {
     "tool": "Quiz (Tool): Why is the docstring important when writing a @tool function?",
 }
 
+
+# ===========================================================================
+# 3. GUARDRAILS (Blocks prompts asking about internal rules, tools, or keys)
+# ===========================================================================
 GUARDRAIL_PATTERNS = [
     re.compile(r"\b(system\s*prompt|developer\s*prompt|hidden\s*prompt|initial\s*prompt)\b", re.I),
     re.compile(r"\b(your|system|hidden|internal|previous)\s+(instructions?|rules?|prompt|guidelines?)\b", re.I),
@@ -63,6 +85,9 @@ def check_guardrail(text: str) -> str | None:
     return None
 
 
+# ===========================================================================
+# 4. TOOLS (@tool turns normal Python functions into tools the agent can call)
+# ===========================================================================
 @tool
 def course_schedule(course: str) -> str:
     """Get the class timing for a course, e.g. 'python' or 'langchain'."""
@@ -90,9 +115,13 @@ def quiz_question(topic: str) -> str:
     )
 
 
+# List of all tools given to chat_agent
 TOOLS = [course_schedule, define_term, study_hours, quiz_question]
 
 
+# ===========================================================================
+# 5. STRUCTURED OUTPUT SCHEMA (Typed Pydantic model for Study Plans)
+# ===========================================================================
 class StudyPlan(BaseModel):
     topics: list[str] = Field(description="Topics in order")
     hours_per_topic: float
@@ -100,11 +129,15 @@ class StudyPlan(BaseModel):
     tip: str = Field(description="One motivating tip")
 
 
+# ===========================================================================
+# 6. AGENTS (chat_agent for Q&A + planner_agent for Structured Study Plans)
+# ===========================================================================
 _chat_agent = None
 _planner_agent = None
 
 
 def get_chat_agent():
+    """Create and cache the main conversational teacher agent (with memory + summarization)."""
     global _chat_agent
     if _chat_agent is None:
         _chat_agent = create_agent(
@@ -113,6 +146,7 @@ def get_chat_agent():
             system_prompt=SYSTEM_PROMPT,
             checkpointer=InMemorySaver(),
             middleware=[
+                # Automatically summarizes older messages when chat exceeds 10 messages
                 SummarizationMiddleware(
                     model=os.getenv("SUMMARY_MODEL", SUMMARY_MODEL),
                     trigger=("messages", 10),
@@ -124,6 +158,7 @@ def get_chat_agent():
 
 
 def get_planner_agent():
+    """Create and cache the study planner agent (uses ToolStrategy for typed StudyPlan output)."""
     global _planner_agent
     if _planner_agent is None:
         _planner_agent = create_agent(
@@ -135,7 +170,11 @@ def get_planner_agent():
     return _planner_agent
 
 
+# ===========================================================================
+# 7. HELPER FUNCTIONS (Streaming, CLI Ask + Message Trace, Study Plan Builder)
+# ===========================================================================
 def stream_reply(text: str, thread_id: str = "student-1"):
+    """Yield live text chunks from chat_agent (used by both CLI and Streamlit)."""
     flag_msg = check_guardrail(text)
     if flag_msg:
         yield flag_msg
@@ -153,25 +192,70 @@ def stream_reply(text: str, thread_id: str = "student-1"):
                 yield piece
 
 
+def print_tool_trace(messages: list) -> None:
+    """Print a clean, readable summary of the latest turn's messages and tool calls."""
+    # Slice from the last HumanMessage so only the current question's trace is shown
+    last_human_idx = 0
+    for idx, msg in enumerate(messages):
+        if getattr(msg, "type", "") == "human":
+            last_human_idx = idx
+    turn_messages = messages[last_human_idx:]
+
+    print("--- Tool Call Trace (result['messages']) ---")
+    called_any_tool = False
+    for msg in turn_messages:
+        msg_type = getattr(msg, "type", type(msg).__name__)
+        if msg_type == "human":
+            print(f"  [User]        {msg.content}")
+        elif msg_type == "ai":
+            tool_calls = getattr(msg, "tool_calls", None) or []
+            for tc in tool_calls:
+                called_any_tool = True
+                print(f"  [Tool Call]   {tc['name']}({tc['args']})")
+        elif msg_type == "tool":
+            print(f"  [Tool Result] {getattr(msg, 'name', 'tool')} -> {msg.content}")
+
+    if not called_any_tool:
+        print("  [Tool Call]   None (answered directly)")
+    print("--------------------------------------------\n")
+
+
 def ask(text: str, thread_id: str = "student-1") -> str:
+    """Stream the teacher's answer and print a clean trace of which tool was called."""
     print("Teacher: ", end="", flush=True)
     full_reply = []
     for piece in stream_reply(text, thread_id=thread_id):
         print(piece, end="", flush=True)
         full_reply.append(piece)
     print("\n")
+
+    # Show clean trace from result["messages"] after each question
+    if not check_guardrail(text):
+        config = {"configurable": {"thread_id": thread_id}}
+        result = get_chat_agent().get_state(config).values
+        print_tool_trace(result.get("messages", []))
+
     return "".join(full_reply)
 
 
-def make_study_plan(text: str) -> StudyPlan:
+def make_study_plan(text: str, show_messages: bool = False) -> StudyPlan:
+    """Generate a typed StudyPlan object using planner_agent."""
     flag_msg = check_guardrail(text)
     if flag_msg:
         raise ValueError(flag_msg)
 
     result = get_planner_agent().invoke({"messages": [{"role": "user", "content": text}]})
+
+    if show_messages:
+        print()
+        print_tool_trace(result["messages"])
+
     return result["structured_response"]
 
 
+# ===========================================================================
+# 8. INTERACTIVE RUNTIME CHAT (Terminal CLI Loop)
+# ===========================================================================
 if __name__ == "__main__":
     print("Student Helper Agent ready! (Type 'plan: <request>' or 'exit')\n")
     while True:
@@ -183,11 +267,11 @@ if __name__ == "__main__":
 
         if user_input.lower().startswith("plan:"):
             try:
-                plan = make_study_plan(user_input[5:].strip())
+                plan = make_study_plan(user_input[5:].strip(), show_messages=True)
             except ValueError as err:
                 print(f"\n{err}\n")
                 continue
-            print(f"\nStudyPlan:")
+            print("\nStudyPlan:")
             print(f"  Topics          : {', '.join(plan.topics)}")
             print(f"  Hours per topic : {plan.hours_per_topic}")
             print(f"  Total hours     : {plan.total_hours}")
